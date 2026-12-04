@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ถ่ายภาพติดบัตร 50x50mm - Face Framing Overlay</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* กรอบกล้องสัดส่วน 1:1 (50x50 mm) */
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #000;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid #334155;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    video, #resultImage {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    video.mirrored {
+      transform: scaleX(-1);
+    }
+
+    #resultImage {
+      display: none;
+      background: #fff;
+    }
+
+    /* Overlay SVG ไกด์จัดตำแหน่งหน้า */
+    .overlay-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay-svg.hidden {
+      opacity: 0;
+    }
+
+    /* ตัวนับถอยหลัง & แฟลช */
+    .countdown-badge {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 5rem;
+      font-weight: 800;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.35);
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.7);
+      z-index: 10;
+    }
+
+    .flash-effect {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .flash-effect.active {
+      animation: flashAnim 0.35s ease-out;
+    }
+
+    @keyframes flashAnim {
+      0% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+
+    /* ป้ายสถานะกล้อง */
+    .camera-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 24px;
+      text-align: center;
+      background: #0b1120;
+      z-index: 5;
+    }
+
+    .camera-placeholder p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    /* แถบเครื่องมือด้านบนของปุ่ม */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .chip-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid #334155;
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .chip-btn:hover {
+      background: #273549;
+    }
+
+    .chip-btn.active {
+      border-color: var(--primary);
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+    }
+
+    /* ปุ่มหลักด้านล่าง */
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.1s, opacity 0.15s, background 0.15s;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: #059669;
+    }
+
+    .btn-secondary {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid #334155;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #273549;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header>
+      <h1>กรอบไกด์ถ่ายภาพ 50×50 มม. (2×2 นิ้ว)</h1>
+      <p>จัดตา จมูก และไหล่ให้ตรงเส้นไกด์ แล้วกดถ่ายภาพ</p>
+    </header>
+
+    <!-- หน้าจอกล้อง + Overlay -->
+    <div class="stage-wrapper">
+      <div id="cameraPlaceholder" class="camera-placeholder">
+        <p id="placeholderMsg">กดปุ่มด้านล่างเพื่อเปิดกล้องและเริ่มจัดตำแหน่งใบหน้า</p>
+        <button id="btnStartCamera" class="btn btn-primary" style="flex: none; padding: 12px 24px;">
+          📷 เปิดกล้อง
+        </button>
+      </div>
+
+      <video id="video" class="mirrored" autoplay playsinline muted></video>
+      <img id="resultImage" alt="ภาพที่ถ่าย" />
+
+      <!-- SVG Overlay มาตรฐาน 50x50mm (viewBox 500x500 => 1mm = 10px) -->
+      <svg id="guideOverlay" class="overlay-svg" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <style>
+            .guide-stroke { stroke: rgba(255, 255, 255, 0.85); fill: none; }
+            .guide-accent { stroke: #38bdf8; fill: none; }
+            .guide-zone { fill: rgba(56, 189, 248, 0.14); stroke: rgba(56, 189, 248, 0.45); }
+            .guide-label {
+              font-size: 13px;
+              font-weight: 600;
+              fill: #ffffff;
+              paint-order: stroke;
+              stroke: rgba(0, 0, 0, 0.75);
+              stroke-width: 3px;
+            }
+          </style>
+        </defs>
+
+        <!-- กรอบขอบเขตหัว-คาง (Head height 25-35mm) -->
+        <!-- ระยะบนศีรษะ y=60, คาง y=360 (สูง 300 = 30mm) -->
+        <line x1="120" y1="60" x2="380" y2="60" class="guide-stroke" stroke-width="1.5" stroke-dasharray="6 4" />
+        <text x="386" y="64" class="guide-label">ศีรษะ</text>
+
+        <!-- แถบระดับตา (28-35mm จากขอบล่าง => y=150 ถึง y=220) -->
+        <rect x="60" y="150" width="380" height="70" class="guide-zone" stroke-width="1" stroke-dasharray="4 4" rx="4" />
+        <line x1="60" y1="190" x2="440" y2="190" class="guide-accent" stroke-width="1.8" stroke-dasharray="8 5" />
+        <text x="16" y="194" class="guide-label">ระดับตา</text>
+
+        <!-- โครงหน้า (ศีรษะ + ใบหน้า) -->
+        <ellipse cx="250" cy="215" rx="92" ry="135" class="guide-stroke" stroke-width="2" stroke-dasharray="6 4" />
+
+        <!-- เส้นแกนกลาง (จมูก / สมมาตรใบหน้า) -->
+        <line x1="250" y1="15" x2="250" y2="485" class="guide-accent" stroke-width="1.8" stroke-dasharray="8 6" />
+        <!-- จุดเล็งตำแหน่งจมูก -->
+        <path d="M 240 245 L 250 258 L 260 245" class="guide-accent" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <text x="260" y="264" class="guide-label">จมูก</text>
+
+        <!-- เส้นระดับคาง -->
+        <line x1="150" y1="360" x2="350" y2="360" class="guide-stroke" stroke-width="1.5" stroke-dasharray="6 4" />
+        <text x="356" y="364" class="guide-label">คาง</text>
+
+        <!-- เส้นไกด์คอและไหล่ -->
+        <path d="M 205 352 Q 205 395 155 415 Q 75 438 45 495" class="guide-stroke" stroke-width="2.5" stroke-linecap="round" />
+        <path d="M 295 352 Q 295 395 345 415 Q 425 438 455 495" class="guide-stroke" stroke-width="2.5" stroke-linecap="round" />
+        <text x="36" y="445" class="guide-label">ไหล่</text>
+        <text x="432" y="445" class="guide-label">ไหล่</text>
+
+        <!-- มุมกรอบ 50x50mm -->
+        <path d="M 16 40 L 16 16 L 40 16" class="guide-stroke" stroke-width="3" />
+        <path d="M 460 16 L 484 16 L 484 40" class="guide-stroke" stroke-width="3" />
+        <path d="M 16 460 L 16 484 L 40 484" class="guide-stroke" stroke-width="3" />
+        <path d="M 460 484 L 484 484 L 484 460" class="guide-stroke" stroke-width="3" />
+      </svg>
+
+      <div id="countdownBadge" class="countdown-badge">3</div>
+      <div id="flashEffect" class="flash-effect"></div>
+    </div>
+
+    <!-- ตัวเลือกเสริมขณะอยู่หน้ากล้อง -->
+    <div id="cameraToolbar" class="toolbar hidden">
+      <button id="btnToggleGuide" class="chip-btn active">👁️ เส้นไกด์: เปิด</button>
+      <button id="btnToggleTimer" class="chip-btn">⏱️ ตั้งเวลา 3 วิ: ปิด</button>
+      <button id="btnSwitchCam" class="chip-btn">🔄 สลับกล้อง</button>
+    </div>
+
+    <!-- ปุ่มถ่ายภาพ -->
+    <div id="cameraControls" class="controls hidden">
+      <button id="btnCapture" class="btn btn-primary">📸 กดเริ่มถ่ายภาพ</button>
+    </div>
+
+    <!-- ปุ่มหลังถ่ายเสร็จ -->
+    <div id="reviewControls" class="controls hidden">
+      <button id="btnRetake" class="btn btn-secondary">🔄 ถ่ายใหม่</button>
+      <button id="btnFlip" class="btn btn-secondary">↔️ กลับด้าน</button>
+      <button id="btnCopy" class="btn btn-primary">📋 คัดลอก</button>
+      <button id="btnSave" class="btn btn-success">💾 บันทึก</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <canvas id="captureCanvas" style="display: none;"></canvas>
+
+  <script>
+    const video = document.getElementById('video');
+    const resultImage = document.getElementById('resultImage');
+    const guideOverlay = document.getElementById('guideOverlay');
+    const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+    const placeholderMsg = document.getElementById('placeholderMsg');
+    const countdownBadge = document.getElementById('countdownBadge');
+    const flashEffect = document.getElementById('flashEffect');
+    const canvas = document.getElementById('captureCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const cameraToolbar = document.getElementById('cameraToolbar');
+    const cameraControls = document.getElementById('cameraControls');
+    const reviewControls = document.getElementById('reviewControls');
+
+    const btnStartCamera = document.getElementById('btnStartCamera');
+    const btnToggleGuide = document.getElementById('btnToggleGuide');
+    const btnToggleTimer = document.getElementById('btnToggleTimer');
+    const btnSwitchCam = document.getElementById('btnSwitchCam');
+    const btnCapture = document.getElementById('btnCapture');
+    const btnRetake = document.getElementById('btnRetake');
+    const btnFlip = document.getElementById('btnFlip');
+    const btnCopy = document.getElementById('btnCopy');
+    const btnSave = document.getElementById('btnSave');
+    const toast = document.getElementById('toast');
+
+    let stream = null;
+    let facingMode = 'user'; // 'user' = กล้องหน้า, 'environment' = กล้องหลัง
+    let showGuide = true;
+    let useTimer = false;
+    let isCountingDown = false;
+    let capturedDataUrl = null;
+    let isResultMirrored = false;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.remove('show'), 2600);
+    }
+
+    async function startCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: facingMode,
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        video.classList.toggle('mirrored', facingMode === 'user');
+
+        cameraPlaceholder.classList.add('hidden');
+        cameraToolbar.classList.remove('hidden');
+        cameraControls.classList.remove('hidden');
+        reviewControls.classList.add('hidden');
+        resultImage.style.display = 'none';
+        video.style.display = 'block';
+        guideOverlay.classList.toggle('hidden', !showGuide);
+      } catch (err) {
+        console.error(err);
+        placeholderMsg.textContent = 'ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตสิทธิ์การใช้กล้อง หรือเปิดผ่าน HTTPS / localhost';
+        cameraPlaceholder.classList.remove('hidden');
+      }
+    }
+
+    function drawSquareCapture(flipHorizontal) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+
+      // ตัดภาพแบบ 1:1 จากตรงกลางให้ตรงกับกรอบที่เห็น (object-fit: cover)
+      const cropSize = Math.min(vw, vh);
+      const sx = (vw - cropSize) / 2;
+      const sy = (vh - cropSize) / 2;
+
+      const outputSize = 1000; // ความละเอียดมาตรฐาน 1000x1000 px (1:1)
+      canvas.width = outputSize;
+      canvas.height = outputSize;
+
+      ctx.save();
+      if (flipHorizontal) {
+        ctx.translate(outputSize, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, outputSize, outputSize);
+      ctx.restore();
+
+      capturedDataUrl = canvas.toDataURL('image/png');
+      resultImage.src = capturedDataUrl;
+    }
+
+    function takePhotoNow() {
+      flashEffect.classList.remove('active');
+      void flashEffect.offsetWidth;
+      flashEffect.classList.add('active');
+
+      // ค่าเริ่มต้นกล้องหน้าให้ไม่กลับด้านภาพจริง (หรือกดปุ่ม Flip ทีหลังได้)
+      isResultMirrored = false;
+      drawSquareCapture(isResultMirrored);
+
+      video.style.display = 'none';
+      resultImage.style.display = 'block';
+      guideOverlay.classList.add('hidden');
+
+      cameraToolbar.classList.add('hidden');
+      cameraControls.classList.add('hidden');
+      reviewControls.classList.remove('hidden');
+    }
+
+    btnStartCamera.addEventListener('click', startCamera);
+
+    btnToggleGuide.addEventListener('click', () => {
+      showGuide = !showGuide;
+      guideOverlay.classList.toggle('hidden', !showGuide);
+      btnToggleGuide.classList.toggle('active', showGuide);
+      btnToggleGuide.textContent = showGuide ? '👁️ เส้นไกด์: เปิด' : '👁️ เส้นไกด์: ปิด';
+    });
+
+    btnToggleTimer.addEventListener('click', () => {
+      useTimer = !useTimer;
+      btnToggleTimer.classList.toggle('active', useTimer);
+      btnToggleTimer.textContent = useTimer ? '⏱️ ตั้งเวลา 3 วิ: เปิด' : '⏱️ ตั้งเวลา 3 วิ: ปิด';
+    });
+
+    btnSwitchCam.addEventListener('click', () => {
+      facingMode = facingMode === 'user' ? 'environment' : 'user';
+      startCamera();
+    });
+
+    btnCapture.addEventListener('click', () => {
+      if (isCountingDown) return;
+
+      if (!useTimer) {
+        takePhotoNow();
+        return;
+      }
+
+      isCountingDown = true;
+      btnCapture.disabled = true;
+      let count = 3;
+      countdownBadge.textContent = count;
+      countdownBadge.style.display = 'flex';
+
+      const timer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownBadge.textContent = count;
+        } else {
+          clearInterval(timer);
+          countdownBadge.style.display = 'none';
+          isCountingDown = false;
+          btnCapture.disabled = false;
+          takePhotoNow();
+        }
+      }, 1000);
+    });
+
+    btnRetake.addEventListener('click', () => {
+      resultImage.style.display = 'none';
+      video.style.display = 'block';
+      guideOverlay.classList.toggle('hidden', !showGuide);
+      cameraToolbar.classList.remove('hidden');
+      cameraControls.classList.remove('hidden');
+      reviewControls.classList.add('hidden');
+    });
+
+    btnFlip.addEventListener('click', () => {
+      isResultMirrored = !isResultMirrored;
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.save();
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, 0);
+        ctx.restore();
+        capturedDataUrl = canvas.toDataURL('image/png');
+        resultImage.src = capturedDataUrl;
+      };
+      img.src = capturedDataUrl;
+    });
+
+    btnSave.addEventListener('click', () => {
+      if (!capturedDataUrl) return;
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      link.download = `photo-50x50mm-${timestamp}.png`;
+      link.href = capturedDataUrl;
+      link.click();
+      showToast('บันทึกภาพเรียบร้อยแล้ว');
+    });
+
+    btnCopy.addEventListener('click', async () => {
+      if (!capturedDataUrl) return;
+      try {
+        const res = await fetch(capturedDataUrl);
+        const blob = await res.blob();
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blob })
+        ]);
+        showToast('คัดลอกภาพไปยัง Clipboard แล้ว');
+      } catch (err) {
+        console.error(err);
+        showToast('เบราว์เซอร์ไม่รองรับการคัดลอกภาพอัตโนมัติ กรุณากดบันทึกแทน');
+      }
+    });
+  </script>
+</body>
+</html>
